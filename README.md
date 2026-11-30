@@ -46,27 +46,63 @@ smaller set.
 from the original codebase (controller, building provider, filter trait and the
 `findUnits` / `searchUnits` / `arrangeFilter` repository queries, quirks included)
 against the demo database. The viewer is passed as `_as=admin|agent`,
-`_agency=<id>`, `_email=<email>`. `_ml=1` applies the decision tree in
-`demo/test/model.json` to every returned unit (the baseline SQL+ML path);
-`_predicates=atomic|composite` also adds the tree-derived SQL predicates to the
-units query (the proposed configuration). Agency names, project access, status
+`_agency=<id>`, `_email=<email>`. Without further parameters the endpoint uses
+nothing from the model (the baseline configuration). `_ml=1` applies the
+decision tree in `demo/test/model.json` to every returned unit, and
+`_predicates=atomic|composite` with it also adds the tree-derived SQL predicates
+to the units query (the proposed configuration). Agency names, project access, status
 colours and custom labels are not emulated because their tables were pruned.
 
 ## Benchmark: baseline vs ML-derived predicates
 
+Two harnesses share `demo/test/benchlib.php` (measurement and statistics). Both
+need local PHP 8.3 with pdo_mysql; `--help` on either lists every option.
+
+### One request
+
     php demo/test/query_items.php --project=harbourline-residences [--request='filters=1&statusName=available'] [--explain] [--json]
 
-Runs the emulated endpoint under the two configurations from the case study:
-the baseline scores every returned unit with the decision tree in the element
-loop, and the proposed configuration adds SQL predicates derived from that tree
-so MySQL filters first. Each run builds and encodes the full response and
-reports query execution time (Performance Schema), total processing time, rows
-examined / returned / scored, result correctness (hash of the element ids) and
-a Wilcoxon signed-rank test over 5 warm-up + 30 measured runs with alternating
-order. `--request` takes the endpoint's own query string; `--as`, `--agency` and
-`--email` set the viewer. Other options: `--predicates=atomic|composite`,
-`--runs=N`, `--warmup=N`, `--config=baseline|proposed`. Needs local PHP 8 with
-pdo_mysql.
+Runs the emulated endpoint under the two configurations from the case study.
+The baseline is the endpoint as it is, with nothing from the model: MySQL
+applies the request's own filters and every returned unit goes into the
+response. The proposed configuration adds SQL predicates derived from the
+decision tree to the units query and scores what MySQL returns with the tree,
+so it returns only the units the model accepts. Correctness is checked against
+an untimed reference run (the model applied to every record the baseline query
+returns), which the proposed result must equal. Each run builds and encodes the full response and
+reports query execution time (Performance Schema), total processing time, CPU
+and memory of MySQL and of the PHP process, InnoDB disk I/O, rows examined /
+returned / scored, result correctness (hash of the element ids) and a Wilcoxon
+signed-rank test with effect size over 5 warm-up + 30 measured runs with
+alternating order. `--request` takes the endpoint's own query string; `--as`,
+`--agency` and `--email` set the viewer. Other options:
+`--predicates=atomic|composite`, `--runs=N`, `--warmup=N`,
+`--config=baseline|proposed`.
+
+### The whole experiment (results for the paper)
+
+    php demo/test/run_workload.php [--cache=warm|cold] [--paths=endpoint|direct] [--runs=30] [--cold-runs=30] [--only=Q1,Q4]
+
+Runs every query in `demo/test/workload.json` (nine requests across the three
+projects, covering low, medium and high ML predicate selectivity) under both
+configurations, on two paths (through the endpoint, and the captured units
+query on its own) and under two cache conditions (warm, and cold with MySQL
+restarted before every measured execution). It writes to `demo/results/`:
+
+| File | Contents |
+|------|----------|
+| `report.md` | Tables for Section IV: environment, dataset, model and generated predicates, workload with selectivity groups, then per condition execution time, records processed and correctness, CPU, memory and disk I/O, selectivity-group analysis, break-even of predicate generation, integration effort |
+| `summary.csv` | One row per query, condition and metric: medians, p95, percentage change, Wilcoxon W+, z, p (exact up to 50 pairs), Holm-adjusted p and effect size |
+| `measurements.csv` | One row per measured execution |
+| `results.json` | Everything above plus the captured SQL |
+
+The warm runs take under a minute. The cold runs restart the `case-study-db`
+container once per measured execution (1,080 restarts, about 95 minutes, with
+the defaults); use `--cache=warm` or a smaller `--cold-runs` for a quick pass.
+Significance is decided on p values Holm-adjusted across every test of the run.
+The server's CPU time and memory are read inside the container, so they are
+reported as n/a when MySQL is not running in Docker (`MYSQL_CONTAINER` names
+the container).
 
 ## Shell
 

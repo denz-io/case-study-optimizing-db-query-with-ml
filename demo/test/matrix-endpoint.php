@@ -102,21 +102,28 @@ function respond(int $status, array $body): void
     echo json_encode($body, JSON_OPTIONS);
 }
 
-function db(): PDO
+/** The shared connection. $reconnect replaces it, e.g. after the server was restarted. */
+function db(bool $reconnect = false): PDO
 {
     static $pdo = null;
-    if ($pdo === null) {
-        $host = getenv('MYSQL_HOST') ?: '127.0.0.1';
-        $port = getenv('MYSQL_PORT') ?: '3307';
-        $db   = getenv('MYSQL_DATABASE') ?: 'unitledger';
-        $pw   = getenv('MYSQL_ROOT_PASSWORD') ?: 'root';
-        $pdo  = new PDO("mysql:host=$host;port=$port;dbname=$db;charset=utf8mb4", 'root', $pw, [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,   // server-side prepares, like the ORM
-        ]);
+    if ($pdo === null || $reconnect) {
+        $pdo = dbConnect();
     }
     return $pdo;
+}
+
+function dbConnect(): PDO
+{
+    $host = getenv('MYSQL_HOST') ?: '127.0.0.1';
+    $port = getenv('MYSQL_PORT') ?: '3307';
+    $db   = getenv('MYSQL_DATABASE') ?: 'unitledger';
+    $pw   = getenv('MYSQL_ROOT_PASSWORD') ?: 'root';
+
+    return new PDO("mysql:host=$host;port=$port;dbname=$db;charset=utf8mb4", 'root', $pw, [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,   // server-side prepares, like the ORM
+    ]);
 }
 
 function viewerFromQuery(array $query): array
@@ -182,13 +189,15 @@ function buildMatrix(array $project, array $viewer, array $query): array
 
     $t0 = hrtime(true);
     $scored = 0;
+    $accepted = 0;
     foreach ($units as $unit) {
         if ($ml !== null) {
-            // Baseline SQL+ML path: every candidate MySQL returned is scored here.
+            // ML predicate: every candidate MySQL returned is scored here.
             $scored++;
             if (!mlAccepts($ml, $unit['_row'])) {
                 continue;
             }
+            $accepted++;
         }
         if ($viewer['isAgent'] && isset($filterValues['statusName'])
             && !agentCanSeeUnderFilter($unit, $viewer, $agentFilterValues, $isMatrix)) {
@@ -212,6 +221,7 @@ function buildMatrix(array $project, array $viewer, array $query): array
     }
     $GLOBALS['matrix']['timing']['build_ms'] = (hrtime(true) - $t0) / 1e6;
     $GLOBALS['matrix']['timing']['scored']   = $scored;
+    $GLOBALS['matrix']['timing']['accepted'] = $accepted;
 
     return [
         'blockOrder' => blockOrder($project),

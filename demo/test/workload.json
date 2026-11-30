@@ -1,0 +1,70 @@
+{
+  "_comment": [
+    "Query workload for run_workload.php (case study, Section III.C). Each entry is one",
+    "request to the emulated matrix-advance endpoint: a project, the endpoint's own query",
+    "string and the viewer (as = admin | agent, with agency / email for agents).",
+    "The entries cover the three seeded projects and a range of ML predicate selectivities",
+    "(share of the candidate records that the model accepts); the harness measures the",
+    "selectivity of each query and assigns its low / medium / high group itself.",
+    "Search requests are left out on purpose: searchUnits() applies LIMIT 20, and a predicate",
+    "added under a LIMIT changes which rows are returned, so the results would differ."
+  ],
+  "queries": [
+    {
+      "id": "Q1",
+      "description": "Apartment tower, full matrix",
+      "project": "harbourline-residences",
+      "request": "isMatrix=true"
+    },
+    {
+      "id": "Q2",
+      "description": "Apartment tower, available stock",
+      "project": "harbourline-residences",
+      "request": "filters=1&statusName=available"
+    },
+    {
+      "id": "Q3",
+      "description": "Townhouses, larger bed configurations",
+      "project": "elm-street-village",
+      "request": "filters=1&bedConfig=3 Bed %2B Study|4 Bed Townhouse"
+    },
+    {
+      "id": "Q4",
+      "description": "Townhouses, available stock, agent viewer",
+      "project": "elm-street-village",
+      "request": "filters=1&statusName=available",
+      "as": "agent",
+      "agency": "AG1"
+    },
+    {
+      "id": "Q5",
+      "description": "Apartment tower, north to east aspects",
+      "project": "harbourline-residences",
+      "request": "filters=1&aspect=N,NE,E"
+    },
+    {
+      "id": "Q6",
+      "description": "Land estate, full matrix",
+      "project": "riverbend-estate",
+      "request": "isMatrix=true"
+    },
+    {
+      "id": "Q7",
+      "description": "Townhouses, smaller bed configurations, north to south aspects",
+      "project": "elm-street-village",
+      "request": "filters=1&bedConfig=2 Bed Terrace|3 Bed Townhouse&aspect=N,NE,E,SE,S"
+    },
+    {
+      "id": "Q8",
+      "description": "Land estate, north to south aspects",
+      "project": "riverbend-estate",
+      "request": "filters=1&aspect=N,NE,E,SE,S"
+    },
+    {
+      "id": "Q9",
+      "description": "Apartment tower, compact apartments 50 to 90 m2, north to south aspects",
+      "project": "harbourline-residences",
+      "request": "filters=1&unitTotalAreaList=50-90&aspect=N,NE,E,SE,S"
+    }
+  ]
+}
